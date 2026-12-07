@@ -10,12 +10,12 @@ Implementation plan for `requirement.md` and `design.md`. Work top to bottom; ea
 
 ## Phase 0: Setup
 
-- [ ] **0.1** Create the solution and projects per `design.md` section 2 (`src/`, `tests/`, `benchmarks/`).
-- [ ] **0.2** Add `Directory.Build.props` (nullable on, warnings as errors, latest LangVersion, analyzers) and `Directory.Packages.props`. [NFR-8]
-- [ ] **0.3** Add `.editorconfig`, `.gitignore`, `README.md` skeleton, `LICENSE`.
-- [ ] **0.4** Add xUnit, FluentAssertions (or Shouldly), FsCheck to the test projects.
-- [ ] **0.5** GitHub Actions workflow: restore, build, format check, test, coverage. [NFR-8, NFR-10]
-- [ ] **0.6** Create `docs/` with a short ADR template; record D-1 to D-8 from `design.md`.
+- [x] **0.1** Create the solution and projects per `design.md` section 2 (`src/`, `tests/`, `benchmarks/`).
+- [x] **0.2** Add `Directory.Build.props` (nullable on, warnings as errors, latest LangVersion, analyzers) and `Directory.Packages.props`. [NFR-8]
+- [x] **0.3** Add `.editorconfig`, `.gitignore`, `README.md` skeleton, `LICENSE`.
+- [x] **0.4** Add xUnit, FluentAssertions (or Shouldly), FsCheck to the test projects.
+- [x] **0.5** GitHub Actions workflow: restore, build, format check, test, coverage. [NFR-8, NFR-10]
+- [x] **0.6** Create `docs/` with a short ADR template; record D-1 to D-8 from `design.md`.
 
 **Done when:** `dotnet build` and `dotnet test` pass on an empty-but-wired solution, and CI is green.
 
