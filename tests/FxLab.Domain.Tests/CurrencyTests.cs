@@ -44,4 +44,21 @@ public class CurrencyTests
     {
         Assert.Equal(new Currency("EUR"), new Currency("EUR"));
     }
+
+    [Theory]
+    [InlineData("USD", true)]
+    [InlineData("usd", true)]
+    [InlineData("XXX", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void TryParse_ReturnsWhetherCodeIsSupported(string? code, bool expected)
+    {
+        var result = Currency.TryParse(code, out var currency);
+
+        Assert.Equal(expected, result);
+        if (expected)
+        {
+            Assert.Equal("USD", currency.Code);
+        }
+    }
 }

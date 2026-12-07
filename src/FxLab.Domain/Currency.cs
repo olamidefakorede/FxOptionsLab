@@ -22,4 +22,18 @@ public readonly record struct Currency
 
         Code = normalised;
     }
+
+    public static bool TryParse(string? code, out Currency currency)
+    {
+        var normalised = code?.Trim().ToUpperInvariant();
+
+        if (normalised is not null && Supported.Contains(normalised))
+        {
+            currency = new Currency(normalised);
+            return true;
+        }
+
+        currency = default;
+        return false;
+    }
 }
