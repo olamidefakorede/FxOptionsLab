@@ -43,6 +43,11 @@ Domain  <-  Pricing  <-  MarketData  <-  Application  <-  Api
 
 ```
 FxOptionsLab/
+├─ docs/
+│  ├─ requirement.md
+│  ├─ design.md  
+│  ├─ design.md          
+│  └─ adr                      # architecture decision record
 ├─ src/
 │  ├─ FxLab.Domain/            # value types, instruments, RFQ model, Result<T>
 │  ├─ FxLab.Pricing/           # GK pricer, Greeks, vol surface, curves
@@ -60,10 +65,10 @@ FxOptionsLab/
 │  └─ FxLab.Architecture.Tests/
 ├─ benchmarks/
 │  └─ FxLab.Benchmarks/
-├─ docs/
 ├─ Directory.Build.props       # nullable, warnings-as-errors, analyzers
 ├─ .editorconfig
-└─ FxOptionsLab.sln
+├─ .gitignore
+└─ FxOptionsLab.slnx
 ```
 
 ## 3. Domain model (`FxLab.Domain`)

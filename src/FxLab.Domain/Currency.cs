@@ -2,7 +2,7 @@ namespace FxLab.Domain;
 
 public readonly record struct Currency
 {
-    private static readonly HashSet<string> Supported = new (StringComparer.Ordinal)
+    private static readonly HashSet<string> Supported = new(StringComparer.Ordinal)
     {
         "USD", "EUR", "GBP", "JPY", "CHF", "AUD", "CAD", "NZD"
     };
