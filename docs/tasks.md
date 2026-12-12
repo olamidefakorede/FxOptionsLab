@@ -30,7 +30,7 @@ C#: records, structs, enums, interfaces, nullable reference types, operator over
 - [x] **1.3** `Tenor` with `IComparable<Tenor>` and comparison operators. [FR-6]
 - [x] **1.4** `Error`, `Unit` and `Result<T>` with `Match`, `Map`, `Bind` (extension methods). [D-3]
 - [x] **1.5** `OptionType`, `Direction`, `IOption`, `VanillaOption.Create(...)` returning `Result`. [FR-3]
-- [ ] **1.6** `Greeks`, `Quote`, `Trade` records. [FR-12, FR-15]
+- [x] **1.6** `Greeks`, `Quote`, `Trade` records. [FR-12, FR-15]
 - [ ] **1.7** `Rfq` entity with state machine via `switch` expression over `(State, Command)`; exhaustive transition tests incl. illegal ones. [FR-13]
 - [ ] **1.8** Property-based tests for `Money` (associativity, identity, currency safety). [NFR-1]
 - [ ] **1.9** Custom validation attribute and a small reflection-based helper (e.g. discover all `IOption` implementations). *(light reflection and attributes coverage)*
