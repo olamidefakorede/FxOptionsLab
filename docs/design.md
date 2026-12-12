@@ -2,6 +2,8 @@
 
 Technical design for the requirements in `requirement.md`. Requirement IDs (FR-x, NFR-x) are referenced throughout.
 
+**Revision note (2026-12-12):** sections 2, 3.1, 3.3, 12 and 13 were updated to match what has been implemented so far (Phase 0 and tasks 1.1 to 1.4): target framework .NET 10, the final shape of `Currency`, `CurrencyPair`, `Money`, `Tenor` and `Result<T>`, and decisions D-9 to D-13.
+
 ## 1. Architecture overview
 
 A modular monolith: separate projects with strict dependency direction, hosted in a single ASP.NET Core process for v1. Each module sits behind an interface so it could be split into services later.
@@ -43,11 +45,6 @@ Domain  <-  Pricing  <-  MarketData  <-  Application  <-  Api
 
 ```
 FxOptionsLab/
-├─ docs/
-│  ├─ requirement.md
-│  ├─ design.md  
-│  ├─ design.md          
-│  └─ adr                      # architecture decision record
 ├─ src/
 │  ├─ FxLab.Domain/            # value types, instruments, RFQ model, Result<T>
 │  ├─ FxLab.Pricing/           # GK pricer, Greeks, vol surface, curves
@@ -65,36 +62,76 @@ FxOptionsLab/
 │  └─ FxLab.Architecture.Tests/
 ├─ benchmarks/
 │  └─ FxLab.Benchmarks/
-├─ Directory.Build.props       # nullable, warnings-as-errors, analyzers
+├─ docs/
+│  ├─ requirement.md
+│  ├─ design.md
+│  ├─ tasks.md
+│  └─ adr/                     # architecture decision records (0000-template.md)
+├─ .github/workflows/ci.yml    # restore, build, format check, test, coverage
+├─ Directory.Build.props       # shared settings: net10.0, nullable, warnings-as-errors
+├─ Directory.Packages.props    # central NuGet package versions
 ├─ .editorconfig
 ├─ .gitignore
-└─ FxOptionsLab.slnx
+├─ LICENSE                     # MIT
+├─ README.md
+└─ FxOptionsLab.sln            # (or .slnx, depending on SDK version)
 ```
+
+Projects are created just in time, at the start of the phase that needs them. At the end of Phase 1 only `FxLab.Domain` and `FxLab.Domain.Tests` exist.
 
 ## 3. Domain model (`FxLab.Domain`)
 
 ### 3.1 Core value types
 
 ```csharp
-public readonly record struct Currency(string Code);              // validated against allow-list
+// Validated against an allow-list; Code is always trimmed and upper-case.
+public readonly record struct Currency
+{
+    public string Code { get; }
+    public Currency(string code);                                 // ArgumentNullException / ArgumentException
+    public static bool TryParse(string? code, out Currency currency);
+}
+
 public readonly record struct CurrencyPair(Currency Base, Currency Quote)
 {
-    public static CurrencyPair Parse(string s);                   // "EURUSD"
+    public static CurrencyPair Parse(string text);                // "EURUSD"; throws FormatException
+    public static bool TryParse(string? text, out CurrencyPair pair);
+    // TryParse is false when: not 6 characters, unsupported currency, or Base == Quote
     public override string ToString() => $"{Base.Code}{Quote.Code}";
 }
 
 public readonly record struct Money(decimal Amount, Currency Currency)
 {
-    public static Money operator +(Money a, Money b);             // throws on currency mismatch
-    public static Money operator -(Money a, Money b);
-    public static Money operator *(Money a, decimal k);
+    public static Money operator +(Money left, Money right);      // InvalidOperationException on currency mismatch
+    public static Money operator -(Money left, Money right);
+    public static Money operator *(Money money, decimal factor);
+    public static Money operator *(decimal factor, Money money);
 }
 
-public readonly record struct Tenor(int Days) : IComparable<Tenor>;
+public readonly record struct Tenor : IComparable<Tenor>
+{
+    public int Days { get; }                                      // always > 0
+    public Tenor(int days);                                       // ArgumentOutOfRangeException
+    public static Tenor Parse(string text);                       // "1W", "3M", ...; throws FormatException
+    public static bool TryParse(string? text, out Tenor tenor);
+    public int CompareTo(Tenor other);
+    // <, >, <=, >= operators; ToString() => $"{Days}D"
+}
 
 public enum OptionType { Call, Put }
 public enum Direction  { Buy, Sell }
 ```
+
+Conventions:
+
+- **Text parsing:** every type parsed from text offers `TryParse` (never throws) and `Parse` (throws `FormatException`, built on `TryParse`). See D-10.
+- **Tenor labels:** `D` = 1 day, `W` = 7, `M` = 30, `Y` = 365. This is a bucketing approximation for vol and rate lookups, not calendar arithmetic. See D-13.
+- **Money arithmetic:** mixing currencies is a programmer error, so it throws. See D-11.
+
+Known limitations (accepted for now):
+
+- Structs always have a parameterless default, so `default(Currency).Code` is `null` and `default(Tenor).Days` is `0`; constructor validation can be bypassed this way.
+- The positional constructor `new CurrencyPair(usd, usd)` is public and does not reject equal currencies; only `Parse` and `TryParse` do. A validating factory returning `Result<CurrencyPair>` is a candidate follow-up.
 
 ### 3.2 Instruments
 
@@ -118,13 +155,36 @@ Creation goes through `VanillaOption.Create(...)`, which returns `Result<Vanilla
 ### 3.3 Result type
 
 ```csharp
-public readonly record struct Result<T>(T? Value, Error? Error)
+public readonly struct Result<T>
 {
-    public bool IsSuccess => Error is null;
-    public TOut Match<TOut>(Func<T, TOut> ok, Func<Error, TOut> fail);
+    public bool IsSuccess { get; }
+    public bool IsFailure { get; }
+    public T Value { get; }          // InvalidOperationException if the result is a failure
+    public Error Error { get; }      // InvalidOperationException if the result is a success
+
+    public static Result<T> Success(T value);
+    public static Result<T> Failure(Error error);        // ArgumentNullException if error is null
+
+    public TOut Match<TOut>(Func<T, TOut> onSuccess, Func<Error, TOut> onFailure);
 }
+
+public static class ResultExtensions
+{
+    public static Result<TOut> Map<T, TOut>(this Result<T> result, Func<T, TOut> map);
+    public static Result<TOut> Bind<T, TOut>(this Result<T> result, Func<T, Result<TOut>> bind);
+}
+
 public sealed record Error(string Code, string Message, string? Field = null);
+
+public readonly record struct Unit { public static Unit Value => default; }   // "no value" for Result<Unit>
 ```
+
+Design notes:
+
+- Constructors are private, so a `Result<T>` can only be created through `Success` or `Failure`.
+- `default(Result<T>)` counts as a **failure** with the error code `result.uninitialised`, never as a success (see D-9).
+- `Map` transforms a success value with a function that cannot fail; `Bind` chains a step that can itself fail. Both skip the function and pass the error through when the result is already a failure.
+- `Match` is the safe way to read a result, because it forces the caller to handle both outcomes.
 
 Policy: **exceptions for programmer errors and truly exceptional conditions; `Result<T>` for expected business validation.**
 
@@ -432,7 +492,7 @@ Mocking: NSubstitute or Moq where fakes are impractical; hand-written fakes pref
 
 - GitHub Actions: restore, build (warnings as errors), `dotnet format --verify-no-changes`, test with coverage, upload report.
 - Dockerfile for the API; `docker-compose.yml` to run API plus client.
-- `Directory.Build.props` sets `Nullable`, `TreatWarningsAsErrors`, `LangVersion`, analyzers.
+- `Directory.Build.props` sets `TargetFramework` (`net10.0`), `Nullable`, `ImplicitUsings`, `TreatWarningsAsErrors` and `LangVersion` for every project; individual `.csproj` files do not repeat them.
 - `Directory.Packages.props` for central package management.
 
 ## 13. Key design decisions
@@ -447,6 +507,11 @@ Mocking: NSubstitute or Moq where fakes are impractical; hand-written fakes pref
 | D-6 | Injected `TimeProvider` and RNG | Deterministic, fast tests | Static `DateTime.UtcNow`, `Random.Shared` |
 | D-7 | Thin repositories over EF Core | Demonstrates the pattern and its trade-offs; easy to fake in application tests | Use `DbContext` directly |
 | D-8 | SignalR first, gRPC as follow-up comparison | Simplest browser-compatible streaming | gRPC first |
+| D-9 | `Result<T>` is a struct with private constructors and an explicit `IsSuccess` flag | Illegal states cannot be built, and an uninitialised `default` is a failure, not a success | Positional `record struct (Value, Error)`, where `default` looks successful |
+| D-10 | Text parsing offers `TryParse` plus `Parse` that throws `FormatException` | Follows the .NET convention; bad text is expected input, so it needs a non-throwing path | `Parse` only (exceptions for expected input), or `Result<T>` for parsing |
+| D-11 | `Money` currency mismatch throws `InvalidOperationException` | Mixing currencies is a programmer error (D-3), and `Result` would clutter arithmetic operators | `Result<Money>` from every operator |
+| D-12 | Shared build config: `Directory.Build.props`, `Directory.Packages.props`, warnings as errors, .NET 10 (LTS) | One place to change settings; strictness from day one; .NET 8 is out of support | Per-project settings; .NET 8 |
+| D-13 | `Tenor` is a day-count bucket (D=1, W=7, M=30, Y=365) | Only needed to index vol and rate lookups; calendar arithmetic is out of scope | Calendar-based periods with business-day rules |
 
 ## 14. Requirement traceability
 
