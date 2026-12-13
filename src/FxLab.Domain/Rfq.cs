@@ -66,6 +66,61 @@ public sealed class Rfq
         return Result<Unit>.Success(Unit.Value);
     }
 
+    public Result<Trade> Accept(Guid quoteId, Guid tradeId, DateTimeOffset now)
+    {
+        var transition = Transition(RfqCommand.Accept);
+        if (transition.IsFailure)
+        {
+            return Result<Trade>.Failure(transition.Error);
+        }
+
+        if (tradeId == Guid.Empty)
+        {
+            return Fail<Trade>("rfq.trade.id_invalid", "Trade id must not be empty.", nameof(tradeId));
+        }
+
+        // The Quoted state always has a latest quote: ApplyQuote sets both together.
+        var quote = LatestQuote!;
+
+        if (quote.Id != quoteId)
+        {
+            return Fail<Trade>("rfq.accept.quote_mismatch", "Only the latest quote can be accepted.", nameof(quoteId));
+        }
+
+        if (quote.ValidUntil <= now)
+        {
+            return Fail<Trade>("rfq.quote.expired", "Quote has already expired.", nameof(quote));
+        }
+
+        // The client trades on exactly the premium and Greeks they were shown.
+        var trade = new Trade(tradeId, Id, Option, quote.Premium, quote.Greeks, now);
+
+        State = transition.Value;
+        return Result<Trade>.Success(trade);
+    }
+
+    public Result<Unit> Reject() => Move(RfqCommand.Reject);
+
+    public Result<Unit> Cancel() => Move(RfqCommand.Cancel);
+
+    public Result<Unit> Expire(DateTimeOffset now)
+    {
+        var transition = Transition(RfqCommand.Expire);
+        if (transition.IsFailure)
+        {
+            return Result<Unit>.Failure(transition.Error);
+        }
+
+        // Only the latest quote counts, so a late timer from an older quote cannot expire a refreshed one.
+        if (now < LatestQuote!.ValidUntil)
+        {
+            return Fail<Unit>("rfq.expire.too_early", "The latest quote is still valid.");
+        }
+
+        State = transition.Value;
+        return Result<Unit>.Success(Unit.Value);
+    }
+
     // The whole state machine in one table: (current state, command) -> next state.
     // null means the transition is illegal.
     private static RfqState? Next(RfqState state, RfqCommand command) =>
@@ -85,6 +140,19 @@ public sealed class Rfq
             : Fail<RfqState>(
                 "rfq.transition.illegal",
                 $"Cannot apply {command} while the RFQ is {State}.");
+
+    // For commands that need no checks beyond "is this transition legal?".
+    private Result<Unit> Move(RfqCommand command)
+    {
+        var transition = Transition(command);
+        if (transition.IsFailure)
+        {
+            return Result<Unit>.Failure(transition.Error);
+        }
+
+        State = transition.Value;
+        return Result<Unit>.Success(Unit.Value);
+    }
 
     private static Result<T> Fail<T>(string code, string message, string? field = null)
         => Result<T>.Failure(new Error(code, message, field));
