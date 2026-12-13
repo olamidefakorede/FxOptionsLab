@@ -32,7 +32,7 @@ C#: records, structs, enums, interfaces, nullable reference types, operator over
 - [x] **1.5** `OptionType`, `Direction`, `IOption`, `VanillaOption.Create(...)` returning `Result`. [FR-3]
 - [x] **1.6** `Greeks`, `Quote`, `Trade` records. [FR-12, FR-15]
 - [x] **1.7** `Rfq` entity with state machine via `switch` expression over `(State, Command)`; exhaustive transition tests incl. illegal ones. [FR-13]
-- [ ] **1.8** Property-based tests for `Money` (associativity, identity, currency safety). [NFR-1]
+- [x] **1.8** Property-based tests for `Money` (associativity, identity, currency safety). [NFR-1]
 - [ ] **1.9** Custom validation attribute and a small reflection-based helper (e.g. discover all `IOption` implementations). *(light reflection and attributes coverage)*
 
 **Done when:** all FR-1 to FR-3 and FR-13 (domain-level) acceptance criteria are covered by passing tests.
