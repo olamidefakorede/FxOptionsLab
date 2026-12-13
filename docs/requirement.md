@@ -163,7 +163,7 @@ A console client shall allow submitting an RFQ, watching the quote stream, and a
 | NFR-6 | **Observability:** structured logging with correlation IDs per RFQ; basic metrics (quotes/sec, active RFQs). |
 | NFR-7 | **Testability:** time and randomness are injected (`TimeProvider`, seeded RNG) so tests are deterministic. |
 | NFR-8 | **Code quality:** nullable reference types enabled, warnings as errors, analyzers on, `.editorconfig` enforced in CI. |
-| NFR-9 | **Portability:** runs on Windows, macOS and Linux with .NET 8 (LTS) or later; containerised with Docker. |
+| NFR-9 | **Portability:** runs on Windows, macOS and Linux with .NET 10 (LTS) or later; containerised with Docker. |
 | NFR-10 | **Test coverage:** at least 85% line coverage on Domain and Pricing; at least 70% overall. |
 
 ## 5. C# language and platform coverage
@@ -196,7 +196,7 @@ The project is complete when every row can be pointed at in the code.
 
 ## 6. Constraints and assumptions
 
-- Target framework: .NET 8 (LTS) minimum; C# 12 or later.
+- Target framework: .NET 10 (LTS); C# 14 or later.
 - Single-process deployment is acceptable for v1; services are separable by interface.
 - SQLite for development and tests; the SQL Server provider is a stretch goal.
 - All times in UTC. Business-day and holiday calendars are out of scope (year fractions use ACT/365).

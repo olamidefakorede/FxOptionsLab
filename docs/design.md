@@ -4,6 +4,8 @@ Technical design for the requirements in `requirement.md`. Requirement IDs (FR-x
 
 **Revision note (2026-12-12):** sections 2, 3.1, 3.3, 12 and 13 were updated to match what has been implemented so far (Phase 0 and tasks 1.1 to 1.4): target framework .NET 10, the final shape of `Currency`, `CurrencyPair`, `Money`, `Tenor` and `Result<T>`, and decisions D-9 to D-13.
 
+**Revision note (2026-12-13):** Phase 1 is complete. Sections 3.1 (limitations), 3.2, 3.3 (limitation), 3.4, 3.5, the new 3.6, 4.2, 6.1, 7.1, 10, 11 and 14 now match the implemented domain model (tasks 1.5 to 1.9), and decisions D-14 to D-18 were added.
+
 ## 1. Architecture overview
 
 A modular monolith: separate projects with strict dependency direction, hosted in a single ASP.NET Core process for v1. Each module sits behind an interface so it could be split into services later.
@@ -132,6 +134,7 @@ Known limitations (accepted for now):
 
 - Structs always have a parameterless default, so `default(Currency).Code` is `null` and `default(Tenor).Days` is `0`; constructor validation can be bypassed this way.
 - The positional constructor `new CurrencyPair(usd, usd)` is public and does not reject equal currencies; only `Parse` and `TryParse` do. A validating factory returning `Result<CurrencyPair>` is a candidate follow-up.
+- `default(Money)` has an amount of zero and a `Currency` whose `Code` is `null`; combining it with a real `Money` throws a currency mismatch, which is accepted.
 
 ### 3.2 Instruments
 
@@ -146,11 +149,30 @@ public interface IOption
     Direction Direction { get; }
 }
 
-public sealed record VanillaOption(...) : IOption;               // validated in a factory
+public sealed record VanillaOption : IOption                     // private constructor, get-only properties
+{
+    public static Result<VanillaOption> Create(
+        CurrencyPair pair, OptionType type, decimal strike, DateTimeOffset expiry,
+        Money notional, Direction direction, DateTimeOffset now);
+}
 // Stretch: public sealed record BarrierOption(..., BarrierKind Kind, decimal Barrier) : IOption;
 ```
 
-Creation goes through `VanillaOption.Create(...)`, which returns `Result<VanillaOption>` so validation failures are values, not exceptions, at system boundaries.
+Creation goes through `VanillaOption.Create(...)`, which returns `Result<VanillaOption>` so validation failures are values, not exceptions, at system boundaries. The constructor is private and the properties have no setters, so an invalid or modified instance cannot exist.
+
+`Create` runs these checks in this order and returns the **first** failure:
+
+| Check | Error code | Field |
+|-------|------------|-------|
+| `pair` is not `default` | `option.pair.invalid` | `pair` |
+| `type` is a defined `OptionType` | `option.type.invalid` | `type` |
+| `direction` is a defined `Direction` | `option.direction.invalid` | `direction` |
+| `strike > 0` | `option.strike.invalid` | `strike` |
+| `expiry > now` | `option.expiry.invalid` | `expiry` |
+| `notional.Amount > 0` | `option.notional.invalid` | `notional` |
+| `notional` is in the pair's base currency | `option.notional.currency` | `notional` |
+
+`now` is passed in rather than read from the clock (D-6); the pricing engine will use `TimeProvider`.
 
 ### 3.3 Result type
 
@@ -185,6 +207,7 @@ Design notes:
 - `default(Result<T>)` counts as a **failure** with the error code `result.uninitialised`, never as a success (see D-9).
 - `Map` transforms a success value with a function that cannot fail; `Bind` chains a step that can itself fail. Both skip the function and pass the error through when the result is already a failure.
 - `Match` is the safe way to read a result, because it forces the caller to handle both outcomes.
+- A `Result` carries a single `Error`, so `VanillaOption.Create` and the `Rfq` methods report only the first problem they find. Reporting several field errors at once (FR-11 AC1) is a Phase 4 decision; see 3.6.
 
 Policy: **exceptions for programmer errors and truly exceptional conditions; `Result<T>` for expected business validation.**
 
@@ -193,25 +216,44 @@ Policy: **exceptions for programmer errors and truly exceptional conditions; `Re
 ```csharp
 public enum RfqState { Requested, Quoted, Accepted, Rejected, Expired, Cancelled }
 
-public sealed class Rfq                       // entity with identity and behaviour
+public sealed class Rfq                       // entity: identity, lifecycle, reference equality
 {
     public Guid Id { get; }
     public string ClientRef { get; }
     public IOption Option { get; }
+    public DateTimeOffset CreatedAt { get; }
     public RfqState State { get; private set; }
     public Quote? LatestQuote { get; private set; }
-    public Result<Unit> ApplyQuote(Quote q, DateTimeOffset now);
-    public Result<Trade> Accept(Guid quoteId, DateTimeOffset now);
+
+    public static Result<Rfq> Create(Guid id, string? clientRef, IOption option, DateTimeOffset createdAt);
+    public Result<Unit> ApplyQuote(Quote quote, DateTimeOffset now);
+    public Result<Trade> Accept(Guid quoteId, Guid tradeId, DateTimeOffset now);
     public Result<Unit> Reject();
+    public Result<Unit> Cancel();
     public Result<Unit> Expire(DateTimeOffset now);
 }
 
-public sealed record Quote(Guid Id, Guid RfqId, long Sequence, decimal Premium,
-                           Greeks Greeks, DateTimeOffset ValidUntil);
 public sealed record Greeks(decimal Delta, decimal Gamma, decimal Vega, decimal Theta);
-public sealed record Trade(Guid Id, Guid RfqId, IOption Option, decimal Premium,
+public sealed record Quote(Guid Id, Guid RfqId, long Sequence, Money Premium,
+                           Greeks Greeks, DateTimeOffset ValidUntil);
+public sealed record Trade(Guid Id, Guid RfqId, IOption Option, Money Premium,
                            Greeks GreeksAtExecution, DateTimeOffset ExecutedAt);
 ```
+
+`Rfq.Create` fails for an empty `id` (`rfq.id.invalid`, field `id`) or a blank `clientRef` (`rfq.clientRef.invalid`, field `clientRef`); the client reference is trimmed. A null `option` is a programmer error and throws `ArgumentNullException`. A new RFQ starts in `Requested`.
+
+| Method | Legal from | Checks, in order | Error codes |
+|--------|------------|------------------|-------------|
+| `ApplyQuote(quote, now)` | `Requested`, `Quoted` | transition; `quote.RfqId == Id`; `quote.ValidUntil > now`; `quote.Sequence` above the latest | `rfq.transition.illegal`, `rfq.quote.rfq_mismatch`, `rfq.quote.expired`, `rfq.quote.stale` |
+| `Accept(quoteId, tradeId, now)` | `Quoted` | transition; `tradeId` not empty; `quoteId` is the latest quote; `ValidUntil > now` | `rfq.transition.illegal`, `rfq.trade.id_invalid`, `rfq.accept.quote_mismatch`, `rfq.quote.expired` |
+| `Reject()` | `Quoted` | transition | `rfq.transition.illegal` |
+| `Cancel()` | `Requested`, `Quoted` | transition | `rfq.transition.illegal` |
+| `Expire(now)` | `Quoted` | transition; `now >=` the latest quote's `ValidUntil` | `rfq.transition.illegal`, `rfq.expire.too_early` |
+
+- **Atomic:** every method validates first and changes state last, so a failed call leaves `State` and `LatestQuote` untouched (D-16).
+- **Boundary:** at the instant of `ValidUntil` a quote is dead: `Accept` refuses it and `Expire` is allowed. `Expire` looks at the *latest* quote, so a late timer belonging to an older quote cannot expire a refreshed one.
+- **Trade:** `Accept` builds the `Trade` from the accepted quote (premium and Greeks copied), with `ExecutedAt = now`.
+- **Not in the entity:** idempotency keys (a second `Accept` is simply an illegal transition here; see 6.1) and logging of illegal transitions (task 4.12).
 
 ### 3.5 State machine
 
@@ -231,7 +273,35 @@ stateDiagram-v2
     Cancelled --> [*]
 ```
 
-Transitions live in `Rfq` and are expressed with a `switch` expression over `(State, Command)`. Illegal transitions return `Result` failures (FR-13).
+Transitions are defined in one place: a private `Next(state, command)` table in `Rfq`, a `switch` expression over the pair `(RfqState, RfqCommand)` that returns the next state, or `null` for an illegal transition (reported as `rfq.transition.illegal`). `RfqCommand` is an internal enum. A test matrix tries every state with every command against an independently written list of the seven legal transitions (FR-13 AC1).
+
+### 3.6 Validation and reflection helpers
+
+Small reflection-based tools, used at the edges only (D-18):
+
+```csharp
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class PositiveAttribute : Attribute
+{
+    public string? Message { get; set; }
+    public bool IsValid(object? value);   // decimal, int, long greater than zero; null is invalid; other types throw NotSupportedException
+}
+
+public static class AttributeValidator
+{
+    public static IReadOnlyList<Error> Validate(object instance);   // every [Positive] failure, ordered by property name
+}
+
+public static class OptionTypes
+{
+    public static IReadOnlyList<Type> All();   // concrete IOption implementations in the Domain assembly
+}
+```
+
+- Each failure is an `Error` with code `validation.positive` and the camelCase property name as `Field`; `Message` overrides the default text.
+- `[Positive]` on an unsupported property type is a programmer error and throws.
+- `VanillaOption.Create` does not use `AttributeValidator` today; it validates by hand and reports the first failure. The validator exists to support FR-11 AC1 (a field-level message for every bad field on RFQ submit). How several errors join the `Result` flow is decided in Phase 4.
+- `OptionTypes.All()` supports automatic registration (Phase 4) and architecture tests (Phase 6).
 
 ## 4. Pricing (`FxLab.Pricing`)
 
@@ -274,6 +344,7 @@ public readonly record struct PricingResult(double Price, double Delta, double G
 
 - `PricingInput` and `PricingResult` are `readonly record struct` so the hot path allocates nothing (NFR-2).
 - The core maths uses `double`; conversion to `decimal` happens at the domain boundary, and the rationale is recorded in section 13.
+- The domain `Greeks` record and `Quote.Premium` (a `Money`) are `decimal`-based, so `PricingEngine` converts a `PricingResult` into them when it builds a quote. The rounding rules for that conversion are decided in Phase 2.
 - `IPricingModel` implementations are registered in `PricingModelRegistry` (generic keyed lookup; FR-7).
 
 ### 4.3 Engine
@@ -368,6 +439,8 @@ public interface IRfqService
 }
 ```
 
+The service owns what the entity deliberately does not. It generates the trade id (through an injected id source, so tests stay deterministic) and passes it to `Rfq.Accept(quoteId, tradeId, now)`, and it implements idempotency by looking up the `idempotencyKey` before calling the entity (task 4.6).
+
 ### 6.2 Quote streaming sequence
 
 ```mermaid
@@ -418,8 +491,8 @@ sequenceDiagram
 | Table | Key columns |
 |-------|-------------|
 | `Rfqs` | `Id` (PK), `ClientRef`, `Pair`, `OptionType`, `Strike`, `Expiry`, `NotionalAmount`, `NotionalCcy`, `Direction`, `State`, `CreatedAt`, `UpdatedAt` |
-| `Quotes` | `Id` (PK), `RfqId` (FK), `Sequence`, `Premium`, `Delta`, `Gamma`, `Vega`, `Theta`, `ValidUntil`, `CreatedAt`. Unique `(RfqId, Sequence)` |
-| `Trades` | `Id` (PK), `RfqId` (FK, unique), `Premium`, Greeks at execution, `ExecutedAt`, `IdempotencyKey` (unique) |
+| `Quotes` | `Id` (PK), `RfqId` (FK), `Sequence`, `PremiumAmount`, `PremiumCcy`, `Delta`, `Gamma`, `Vega`, `Theta`, `ValidUntil`, `CreatedAt`. Unique `(RfqId, Sequence)` |
+| `Trades` | `Id` (PK), `RfqId` (FK, unique), `PremiumAmount`, `PremiumCcy`, Greeks at execution, `ExecutedAt`, `IdempotencyKey` (unique) |
 
 ### 7.2 Design notes
 
@@ -465,9 +538,9 @@ SignalR hub `QuoteHub` with `IAsyncEnumerable<QuoteDto> StreamQuotes(Guid rfqId,
 
 | Situation | Handling |
 |-----------|----------|
-| Invalid RFQ input | `Result` failure, 400 ProblemDetails with field errors |
-| Illegal state transition | `Result` failure, 409 |
-| Stale or expired quote | `Result` failure, 409 with clear code |
+| Invalid RFQ input | `Result` failure, 400 ProblemDetails with field errors (one error today; several via `AttributeValidator`, see 3.6) |
+| Illegal state transition | `Result` failure (`rfq.transition.illegal`), 409 |
+| Stale or expired quote | `Result` failure (`rfq.quote.expired`, `rfq.quote.stale`, `rfq.accept.quote_mismatch`), 409 |
 | Persistence transient failure | Polly retry with jittered backoff; circuit breaker on repeated failure |
 | Subscriber too slow | Drop-oldest on its own channel; metric incremented |
 | Programmer error (null, out-of-range) | Exception, caught only by the top-level handler |
@@ -477,7 +550,7 @@ SignalR hub `QuoteHub` with `IAsyncEnumerable<QuoteDto> StreamQuotes(Guid rfqId,
 
 | Layer | Approach |
 |-------|----------|
-| Domain | xUnit; table-driven tests with `[Theory]`; property-based tests (FsCheck) for `Money` algebra |
+| Domain | xUnit with its built-in `Assert` (D-14); table-driven `[Theory]` and `[MemberData]` tests, including a full state x command matrix for `Rfq`; FsCheck property tests for `Money` laws (built-in generators, `int` cents converted to `Money`) |
 | Pricing | Reference values; put-call parity; finite-difference Greek checks; property tests (price monotonic in vol) |
 | Market data | Deterministic via seeded RNG and `FakeTimeProvider`; concurrency stress tests with many subscribers |
 | Application | Fake feed + fake clock; test each state machine transition including illegal ones; idempotency tests |
@@ -512,6 +585,11 @@ Mocking: NSubstitute or Moq where fakes are impractical; hand-written fakes pref
 | D-11 | `Money` currency mismatch throws `InvalidOperationException` | Mixing currencies is a programmer error (D-3), and `Result` would clutter arithmetic operators | `Result<Money>` from every operator |
 | D-12 | Shared build config: `Directory.Build.props`, `Directory.Packages.props`, warnings as errors, .NET 10 (LTS) | One place to change settings; strictness from day one; .NET 8 is out of support | Per-project settings; .NET 8 |
 | D-13 | `Tenor` is a day-count bucket (D=1, W=7, M=30, Y=365) | Only needed to index vol and rate lookups; calendar arithmetic is out of scope | Calendar-based periods with business-day rules |
+| D-14 | xUnit's built-in `Assert`; no FluentAssertions | One fewer dependency; newer FluentAssertions versions need a paid licence for commercial use | FluentAssertions, Shouldly |
+| D-15 | Entities (`Rfq`) are classes with private setters and reference equality; value-like types are immutable records or structs; time and ids (`now`, `tradeId`) are passed in | Identity and lifecycle for entities; deterministic tests (D-6) | Immutable `Rfq` returning a new instance per transition; `DateTime.UtcNow` and `Guid.NewGuid()` inside the domain |
+| D-16 | Every state-changing method validates first and mutates last, so a failed call changes nothing | Failures are safe to retry and simpler to reason about under concurrency (Phase 4) | Mutate step by step and roll back |
+| D-17 | Error codes are stable dotted strings (`option.strike.invalid`); fields are camelCase parameter names; tests assert on codes, not messages | Programs and tests depend on codes, while messages are for humans and may change | Assert on message text; exception types only |
+| D-18 | Reflection only at the edges (validation, startup discovery), never in the pricing hot path | Keeps NFR-2 achievable and avoids runtime-only failures in hot code | Source generators or compile-time registration (candidate for later) |
 
 ## 14. Requirement traceability
 
@@ -521,12 +599,13 @@ Mocking: NSubstitute or Moq where fakes are impractical; hand-written fakes pref
 | FR-4, FR-5, FR-7 | 4.1, 4.2, 4.3 |
 | FR-6, FR-10 | 4.4 |
 | FR-8, FR-9 | 5 |
-| FR-11, FR-12, FR-13 | 3.4, 3.5, 6.1, 6.2, 6.3 |
+| FR-11, FR-12, FR-13 | 3.4, 3.5, 3.6, 6.1, 6.2, 6.3 |
 | FR-14 | 6.4 |
 | FR-15, FR-17 | 7 |
 | FR-16 | 6.5 |
 | FR-18, FR-19 | 8 |
 | FR-20 | 9 |
+| NFR-1 | 11 |
 | NFR-2 | 4.2, 11 |
 | NFR-3, NFR-4 | 5.3, 6.3 |
 | NFR-5 | 10 |
