@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/FxLab.Domain/FxLab.Domain.csproj" />
+    <Project Path="src/FxLab.Pricing/FxLab.Pricing.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FxLab.Domain.Tests/FxLab.Domain.Tests.csproj" />
+    <Project Path="tests/FxLab.Pricing.Tests/FxLab.Pricing.Tests.csproj" />
   </Folder>
 </Solution>
