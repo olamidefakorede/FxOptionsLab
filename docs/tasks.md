@@ -44,8 +44,8 @@ C#: records, structs, enums, interfaces, nullable reference types, operator over
 C#: delegates, `Func`/`Action`, extension methods, LINQ, `readonly record struct`, `in` parameters, `Span<T>`, `static` helpers, benchmarks.
 
 - [x] **2.1** Normal CDF and PDF helpers; test against known values (tolerance 1e-9). [FR-4]
-- [ ] **2.2** `PricingInput` / `PricingResult` as `readonly record struct`. [NFR-2]
-- [ ] **2.3** `GarmanKohlhagenModel` price for call and put; test against reference table. [FR-4]
+- [x] **2.2** `PricingInput` / `PricingResult` as `readonly record struct`. [NFR-2]
+- [x] **2.3** `GarmanKohlhagenModel` price for call and put; test against reference table. [FR-4]
 - [ ] **2.4** Put-call parity test and expiry-to-zero intrinsic test. [FR-4 AC2, AC3]
 - [ ] **2.5** Analytic delta, gamma, vega, theta; finite-difference verification tests. [FR-5]
 - [ ] **2.6** Input validation (σ ≤ 0, T < 0 and so on) returning `Result`, never `NaN`. [FR-4 AC4]

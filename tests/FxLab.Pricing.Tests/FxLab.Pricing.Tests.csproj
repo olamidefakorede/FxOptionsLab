@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FxLab.Pricing\FxLab.Pricing.csproj" />
+    <ProjectReference Include="..\..\src\FxLab.Domain\FxLab.Domain.csproj" />
   </ItemGroup>
 
 </Project>
