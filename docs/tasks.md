@@ -49,7 +49,7 @@ C#: delegates, `Func`/`Action`, extension methods, LINQ, `readonly record struct
 - [x] **2.4** Put-call parity test and expiry-to-zero intrinsic test. [FR-4 AC2, AC3]
 - [x] **2.5** Analytic delta, gamma, vega, theta; finite-difference verification tests. [FR-5]
 - [x] **2.6** Input validation (σ ≤ 0, T < 0 and so on) returning `Result`, never `NaN`. [FR-4 AC4]
-- [ ] **2.7** `IVolSurface` and `IRateCurve` with grid + linear interpolation; options-bound config types. [FR-6, FR-10]
+- [x] **2.7** `IVolSurface` and `IRateCurve` with grid + linear interpolation; options-bound config types. [FR-6, FR-10]
 - [ ] **2.8** `IPricingModel`, `PricingModelRegistry` (generic, keyed) and `PricingEngine` using `TimeProvider`. [FR-7]
 - [ ] **2.9** Second model: binomial tree (CRR); test that it converges to GK as steps grow. [FR-7 AC1]
 - [ ] **2.10** BenchmarkDotNet project: price+Greeks, with and without allocation; record baseline. [NFR-2]
