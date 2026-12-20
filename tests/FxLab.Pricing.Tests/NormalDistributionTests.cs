@@ -1,5 +1,3 @@
-using FsCheck.Xunit;
-
 namespace FxLab.Pricing.Tests;
 
 public class NormalDistributionTests

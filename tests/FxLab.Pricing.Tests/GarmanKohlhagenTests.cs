@@ -1,7 +1,4 @@
-using FsCheck.Xunit;
-
 using FxLab.Domain;
-
 namespace FxLab.Pricing.Tests;
 
 public class GarmanKohlhagenTests

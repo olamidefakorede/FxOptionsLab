@@ -6,10 +6,24 @@ namespace FxLab.Pricing;
 public static class GarmanKohlhagen
 {
     /// <summary>
-    /// Price per 1 unit of base currency, in quote-currency terms. Exactly at expiry
-    /// (<c>TimeToExpiry == 0</c>) it is the intrinsic value. Other invalid inputs
-    /// (non-positive vol, spot or strike, negative time) are rejected by the validation
-    /// added in task 2.6; until then they produce NaN.
+    /// Validated price: bad inputs, or inputs whose maths overflows, come back as a failure
+    /// and never as NaN or infinity.
+    /// </summary>
+    public static Result<double> TryPrice(PricingInput input) =>
+        input.Validate()
+            .Map(valid => Price(valid))
+            .Bind(EnsureFinitePrice);
+
+    /// <summary>Validated price and Greeks, with the same guarantees as <see cref="TryPrice"/>.</summary>
+    public static Result<PricingResult> TryCalculate(PricingInput input) =>
+        input.Validate()
+            .Map(valid => Calculate(valid))
+            .Bind(EnsureFiniteResult);
+
+    /// <summary>
+    /// Fast path: price per 1 unit of base currency, in quote-currency terms. The caller must
+    /// have validated the input (see <see cref="PricingInput.Validate"/>), otherwise the result
+    /// can be NaN. Exactly at expiry (<c>TimeToExpiry == 0</c>) it is the intrinsic value.
     /// </summary>
     public static double Price(in PricingInput input)
     {
@@ -36,9 +50,10 @@ public static class GarmanKohlhagen
     }
 
     /// <summary>
-    /// Price and Greeks in one pass, sharing d1, d2 and the discount factors.
-    /// At <c>TimeToExpiry == 0</c> delta is the step function (an exactly at-the-money option
-    /// counts as out of the money) and gamma, vega and theta are zero.
+    /// Fast path: price and Greeks in one pass, sharing d1, d2 and the discount factors. The
+    /// caller must have validated the input. At <c>TimeToExpiry == 0</c> delta is the step
+    /// function (an exactly at-the-money option counts as out of the money) and gamma, vega
+    /// and theta are zero.
     /// </summary>
     public static PricingResult Calculate(in PricingInput input)
     {
@@ -80,6 +95,18 @@ public static class GarmanKohlhagen
 
         return new PricingResult(price, delta, gamma, vega, theta);
     }
+
+    private static Result<double> EnsureFinitePrice(double price) =>
+        double.IsFinite(price) ? Result<double>.Success(price) : Result<double>.Failure(NonFinite());
+
+    private static Result<PricingResult> EnsureFiniteResult(PricingResult result) =>
+        double.IsFinite(result.Price) && double.IsFinite(result.Delta) && double.IsFinite(result.Gamma)
+        && double.IsFinite(result.Vega) && double.IsFinite(result.Theta)
+            ? Result<PricingResult>.Success(result)
+            : Result<PricingResult>.Failure(NonFinite());
+
+    private static Error NonFinite() =>
+        new("pricing.result.nonFinite", "The model produced a non-finite value for these inputs.");
 
     private static double Sign(OptionType type) => type switch
     {
