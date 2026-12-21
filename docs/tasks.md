@@ -50,11 +50,11 @@ C#: delegates, `Func`/`Action`, extension methods, LINQ, `readonly record struct
 - [x] **2.5** Analytic delta, gamma, vega, theta; finite-difference verification tests. [FR-5]
 - [x] **2.6** Input validation (σ ≤ 0, T < 0 and so on) returning `Result`, never `NaN`. [FR-4 AC4]
 - [x] **2.7** `IVolSurface` and `IRateCurve` with grid + linear interpolation; options-bound config types. [FR-6, FR-10]
-- [ ] **2.8** `IPricingModel`, `PricingModelRegistry` (generic, keyed) and `PricingEngine` using `TimeProvider`. [FR-7]
-- [ ] **2.9** Second model: binomial tree (CRR); test that it converges to GK as steps grow. [FR-7 AC1]
-- [ ] **2.10** BenchmarkDotNet project: price+Greeks, with and without allocation; record baseline. [NFR-2]
-- [ ] **2.11** Optimise the hot path (remove allocations, consider `stackalloc`/`Span<T>` in the tree model, `AggressiveInlining`); record before and after. [NFR-2]
-- [ ] **2.12** Property tests: price increases with vol, call price decreases as strike increases. [NFR-1]
+- [x] **2.8** `IPricingModel`, `PricingModelRegistry` (generic, keyed) and `PricingEngine` using `TimeProvider`. [FR-7]
+- [x] **2.9** Second model: binomial tree (CRR); test that it converges to GK as steps grow. [FR-7 AC1]
+- [x] **2.10** BenchmarkDotNet project: price+Greeks, with and without allocation; record baseline. [NFR-2]
+- [x] **2.11** Optimise the hot path (remove allocations, consider `stackalloc`/`Span<T>` in the tree model, `AggressiveInlining`); record before and after. [NFR-2]
+- [x] **2.12** Property tests: price increases with vol, call price decreases as strike increases. [NFR-1]
 
 **Done when:** FR-4 to FR-7 pass, and benchmark results meet NFR-2 or the gap is documented.
 
@@ -171,4 +171,4 @@ C#: Polly, reflection-based architecture tests, Docker, performance profiling.
 
 | Date | Task(s) | Notes |
 |------|---------|-------|
-| | | |
+| 2026-12-21 | 2.8 to 2.12 | Added the TimeProvider-backed pricing engine and CRR model; verified pricing properties; added BenchmarkDotNet measurements and recorded the stack-allocation optimization in `pricing-benchmarks.md`. |

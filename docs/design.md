@@ -332,7 +332,7 @@ public interface IPricingModel
 {
     string Name { get; }
     bool Supports(IOption option);
-    PricingResult Price(in PricingInput input);
+    PricingResult Calculate(in PricingInput input);
 }
 
 public readonly record struct PricingInput(
@@ -352,17 +352,17 @@ public readonly record struct PricingResult(double Price, double Delta, double G
 ```csharp
 public interface IPricingEngine
 {
-    Result<PricingResult> Price(IOption option, MarketSnapshot snapshot);
+    Result<PricingResult> Price(IOption option, double spot, string modelName);
 }
 ```
 
-`PricingEngine` resolves the model, pulls vol from `IVolSurface`, rates from `IRateCurve`, computes year fraction using the injected `TimeProvider`, and returns results.
+`PricingEngine` selects a registered model by name, checks that it supports the option, pulls vol from `IVolSurface` and rates from `IRateCurve`, computes ACT/365 time to expiry using the injected `TimeProvider`, validates the resulting input, and returns a `Result`. Curves are queried at the ceiling of the remaining days (at least one day). Spot is explicit until the market-data module supplies `MarketSnapshot` in Phase 3. Curve failures and unsupported models are returned as errors. The CRR binomial implementation is a second European-vanilla model; its step count is configurable.
 
 ### 4.4 Vol surface and curves
 
 ```csharp
-public interface IVolSurface { double GetVol(CurrencyPair pair, Tenor tenor, double strikeOrDelta); }
-public interface IRateCurve  { double GetRate(Currency ccy, Tenor tenor); }
+public interface IVolSurface { Result<double> GetVol(CurrencyPair pair, Tenor tenor, double strike); }
+public interface IRateCurve  { Result<double> GetRate(Currency ccy, Tenor tenor); }
 ```
 
 Backed by sorted grids with linear interpolation; loaded via the options pattern (`VolSurfaceOptions`).
