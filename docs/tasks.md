@@ -64,16 +64,16 @@ C#: delegates, `Func`/`Action`, extension methods, LINQ, `readonly record struct
 
 C#: `async`/`await`, `Task`, `CancellationToken`, `PeriodicTimer`, `Channel<T>`, `IAsyncEnumerable<T>`, `IAsyncDisposable`, events, `ConcurrentDictionary`, `Interlocked`, locking.
 
-- [ ] **3.1** `Tick`, `MarketSnapshot`, `IRandomSource`, fake clock helpers (`FakeTimeProvider`). [FR-8, NFR-7]
-- [ ] **3.2** `TickSimulator` with GBM, seeded RNG, `PeriodicTimer`, cancellation; determinism test. [FR-8]
-- [ ] **3.3** `SnapshotCache` using `ConcurrentDictionary`; stress test with parallel writers and readers. [FR-9 AC3, NFR-4]
-- [ ] **3.4** `MarketDataDistributor`: inbound channel, per-subscriber bounded channel with drop-oldest. [FR-9]
-- [ ] **3.5** `IMarketDataSubscription` as `IAsyncEnumerable<Tick>` + `IAsyncDisposable` unsubscribe. [FR-9 AC2]
-- [ ] **3.6** Slow-subscriber test: one stalled consumer does not delay the others. [FR-9 AC1]
-- [ ] **3.7** Metrics counters with `Interlocked` (ticks in, ticks dropped); expose via a small `IMetrics`. [NFR-6]
-- [ ] **3.8** Add a C# `event`-based variant of the feed alongside the channel version and compare in a short doc. *(events/delegates coverage)*
-- [ ] **3.9** Load test: 10,000 ticks/sec, 10 subscribers, steady memory. [NFR-3]
-- [ ] **3.10** Clean shutdown test: no lingering tasks after `DisposeAsync`. [FR-8 AC3]
+- [x] **3.1** `Tick`, `MarketSnapshot`, `IRandomSource`, fake clock helpers (`FakeTimeProvider`). [FR-8, NFR-7]
+- [x] **3.2** `TickSimulator` with GBM, seeded RNG, `PeriodicTimer`, cancellation; determinism test. [FR-8]
+- [x] **3.3** `SnapshotCache` using `ConcurrentDictionary`; stress test with parallel writers and readers. [FR-9 AC3, NFR-4]
+- [x] **3.4** `MarketDataDistributor`: inbound channel, per-subscriber bounded channel with drop-oldest. [FR-9]
+- [x] **3.5** `IMarketDataSubscription` as `IAsyncEnumerable<Tick>` + `IAsyncDisposable` unsubscribe. [FR-9 AC2]
+- [x] **3.6** Slow-subscriber test: one stalled consumer does not delay the others. [FR-9 AC1]
+- [x] **3.7** Metrics counters with `Interlocked` (ticks in, ticks dropped); expose via a small `IMetrics`. [NFR-6]
+- [x] **3.8** Add a C# `event`-based variant of the feed alongside the channel version and compare in a short doc. *(events/delegates coverage)*
+- [x] **3.9** Load test: 10,000 ticks/sec, 10 subscribers, steady memory. [NFR-3]
+- [x] **3.10** Clean shutdown test: no lingering tasks after `DisposeAsync`. [FR-8 AC3]
 
 **Done when:** FR-8 and FR-9 pass and NFR-3 is demonstrated.
 
@@ -172,3 +172,4 @@ C#: Polly, reflection-based architecture tests, Docker, performance profiling.
 | Date | Task(s) | Notes |
 |------|---------|-------|
 | 2026-12-21 | 2.8 to 2.12 | Added the TimeProvider-backed pricing engine and CRR model; verified pricing properties; added BenchmarkDotNet measurements and recorded the stack-allocation optimization in `pricing-benchmarks.md`. |
+| 2026-12-21 | 3.1 to 3.10 | Added seeded GBM simulation, thread-safe snapshots, channel/event feeds, bounded subscriptions, metrics, shutdown tests, and documented load-test results. |

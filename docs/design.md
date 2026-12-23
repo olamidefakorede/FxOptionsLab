@@ -384,17 +384,21 @@ public readonly record struct Tick(CurrencyPair Pair, decimal Bid, decimal Ask, 
 public sealed record MarketSnapshot(IReadOnlyDictionary<CurrencyPair, Tick> Spots, DateTimeOffset AsOf);
 ```
 
+`Tick` validates positive bid/ask values and keeps bid no greater than ask. `MarketSnapshot` copies its input into a read-only dictionary so later cache changes cannot alter an existing snapshot.
+
 ### 5.2 Simulator
 
-`TickSimulator : BackgroundService` (or a plain `IAsyncDisposable` for tests) producing ticks with geometric Brownian motion:
+`TickSimulator` is an `IAsyncDisposable` service that produces ticks with geometric Brownian motion:
 
 ```
 S(t+dt) = S(t) · exp( (μ - σ²/2)·dt + σ·√dt·Z ),  Z ~ N(0,1)
 ```
 
-- Seeded `Random` injected via `IRandomSource` for determinism (NFR-7).
+- Tick interval, initial spot, drift, volatility, spread and seed are configurable.
+- Seeded `Random` exposed through `IRandomSource` for deterministic tests (NFR-7).
 - Tick interval driven by `PeriodicTimer` and the injected `TimeProvider`.
-- Cancels cleanly via `CancellationToken` (FR-8 AC3).
+- Uses monotonic elapsed time for `dt` and the injected clock for tick timestamps.
+- Publishes through an async sink and cancels cleanly via `CancellationToken` (FR-8 AC3).
 
 ### 5.3 Distribution
 
@@ -407,9 +411,12 @@ flowchart LR
     DIST --> CACHE[(ConcurrentDictionary<br/>latest tick per pair)]
 ```
 
-- One **bounded `Channel<Tick>` per subscriber** with `BoundedChannelFullMode.DropOldest` (conflation-style: latest data matters more than every tick).
+- A bounded inbound `Channel<Tick>` applies backpressure to producers when full.
+- One bounded `Channel<Tick>` per subscriber uses `BoundedChannelFullMode.DropOldest` (conflation-style: latest data matters more than every tick).
 - Each subscription is an `IAsyncEnumerable<Tick>` wrapped in an `IAsyncDisposable` handle that unregisters on dispose (FR-9).
 - `ISnapshotCache` exposes `TryGet(pair, out Tick)` and `GetSnapshot()`.
+- `IMetrics` exposes `Interlocked` counters for ticks distributed and subscriber-buffer drops.
+- `EventMarketDataFeed` is a synchronous comparison implementation; its handlers run inline, so one slow handler delays the publisher.
 
 ```csharp
 public interface IMarketDataFeed

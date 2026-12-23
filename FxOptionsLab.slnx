@@ -2,10 +2,12 @@
   <Folder Name="/src/">
     <Project Path="src/FxLab.Domain/FxLab.Domain.csproj" />
     <Project Path="src/FxLab.Pricing/FxLab.Pricing.csproj" />
+    <Project Path="src/FxLab.MarketData/FxLab.MarketData.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FxLab.Domain.Tests/FxLab.Domain.Tests.csproj" />
     <Project Path="tests/FxLab.Pricing.Tests/FxLab.Pricing.Tests.csproj" />
+    <Project Path="tests/FxLab.MarketData.Tests/FxLab.MarketData.Tests.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/FxLab.Benchmarks/FxLab.Benchmarks.csproj" />
